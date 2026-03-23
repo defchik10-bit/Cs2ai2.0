@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>CS2 Mobile</title>
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: none;
+        }
+        body {
+            margin: 0;
+            background: #0a0f1a;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            font-family: monospace;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #1a2a2a;
+        }
+        .ui-panel {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 6px;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(10px);
+            padding: 8px 12px;
+            border-radius: 30px;
+            z-index: 10;
+            border: 1px solid #ff8800;
+        }
+        .stat {
+            color: #ffaa44;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .stat span {
+            color: white;
+            background: #000000aa;
+            padding: 2px 8px;
+            border-radius: 20px;
+            margin-left: 4px;
+        }
+        .weapon-name {
+            background: #ff6600;
+            padding: 4px 12px;
+            border-radius: 20px;
+            color: white;
+            font-weight: bold;
+            font-size: 11px;
+        }
+        button {
+            background: #ff6600;
+            border: none;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: bold;
+        }
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            pointer-events: none;
+            z-index: 20;
+        }
+        .joystick-area {
+            width: 120px;
+            height: 120px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 60px;
+            border: 2px solid #ffaa44;
+            position: relative;
+            pointer-events: auto;
+        }
+        .joystick-base {
+            position: absolute;
+            width: 55px;
+            height: 55px;
+            background: #ffaa44cc;
+            border-radius: 50%;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px orange;
+        }
+        .shoot-btn {
+            width: 75px;
+            height: 75px;
+            background: rgba(220, 60, 50, 0.9);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            font-weight: bold;
+            border: 3px solid #ffaa66;
+            pointer-events: auto;
+            box-shadow: 0 0 15px red;
+        }
+        .shop-panel {
+            position: fixed;
+            bottom: 130px;
+            left: 10px;
+            right: 10px;
+            background: rgba(0,0,0,0.95);
+            border-radius: 24px;
+            padding: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            z-index: 200;
+            border: 2px solid #ffaa44;
+            pointer-events: auto;
+        }
+        .shop-btn {
+            background: #2a2a3a;
+            padding: 8px 16px;
+            border-radius: 40px;
+            color: #ffcc88;
+            font-weight: bold;
+            font-size: 13px;
+            border: 1px solid orange;
+            cursor: pointer;
+        }
+        .hidden { display: none; }
+        .round-message {
+            position: fixed;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: black;
+            color: gold;
+            font-size: 18px;
+            font-weight: bold;
+            padding: 12px 24px;
+            border-radius: 40px;
+            z-index: 300;
+            pointer-events: none;
+            border: 2px solid orange;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div class="ui-panel">
+    <div class="stat">❤️ <span id="healthVal">100</span></div>
+    <div class="stat">💰 <span id="moneyVal">800</span></div>
+    <div class="stat">💀 <span id="killsVal">0</span></div>
+    <div class="weapon-name" id="weaponName">AK-47</div>
+    <button id="openShopBtn">🛒 BUY</button>
+    <button id="restartBtn">🔄</button>
+</div>
+<div class="controls">
+    <div class="joystick-area" id="joystickZone">
+        <div class="joystick-base" id="joystickBase"></div>
+    </div>
+    <div class="shoot-btn" id="shootBtn">🔫</div>
+</div>
+<div id="shopPanel" class="shop-panel hidden">
+    <div class="shop-btn" data-weapon="ak47">AK-47 2700$</div>
+    <div class="shop-btn" data-weapon="m4a4">M4A4 3100$</div>
+    <div class="shop-btn" data-weapon="awp">AWP 4750$</div>
+    <div class="shop-btn" data-weapon="deagle">DEAGLE 700$</div>
+    <div class="shop-btn" id="closeShopBtn">✖ CLOSE</div>
+</div>
+<div id="roundMessage" class="round-message hidden"></div>
+
+<script>
+(function(){
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    
+    function resize(){
+        W = window.innerWidth;
+        H = window.innerHeight;
+        canvas.width = W;
+        canvas.height = H;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+    
+    // игрок
+    let player = {
+        x: W/2, y: H-100,
+        radius: 22,
+        health: 100,
+        money: 800,
+        kills: 0,
+        weapon: 'ak47',
+        invincibleFrames: 0
+    };
+    
+    const weapons = {
+        ak47: { name: 'AK-47', damage: 34, fireDelay: 10, bulletSpeed: 12, range: 550, price: 2700, spread: 5 },
+        m4a4: { name: 'M4A4', damage: 33, fireDelay: 8, bulletSpeed: 14, range: 600, price: 3100, spread: 4 },
+        awp: { name: 'AWP', damage: 120, fireDelay: 30, bulletSpeed: 18, range: 800, price: 4750, spread: 2 },
+        deagle: { name: 'DEAGLE', damage: 52, fireDelay: 20, bulletSpeed: 16, range: 500, price: 700, spread: 6 }
+    };
+    
+    let currentWeapon = weapons[player.weapon];
+    let bullets = [];
+    let enemies = [];
+    let fireCooldown = 0;
+    let roundActive = true;
+    let roundEndTimer = 0;
+    let roundMessageTimer = 0;
+    let roundMessageText = "";
+    
+    let moveDir = { x: 0, y: 0 };
+    let aimX = player.x, aimY = player.y;
+    
+    function updateUI(){
+        document.getElementById('healthVal').innerText = player.health;
+        document.getElementById('moneyVal').innerText = player.money;
+        document.getElementById('killsVal').innerText = player.kills;
+        document.getElementById('weaponName').innerHTML = currentWeapon.name;
+    }
+    
+    function spawnEnemy(){
+        let side = Math.floor(Math.random() * 4);
+        let x, y;
+        if(side === 0){ x = 50 + Math.random() * (W-100); y = 50; }
+        else if(side === 1){ x = 50 + Math.random() * (W-100); y = H-80; }
+        else if(side === 2){ x = 50; y = 80 + Math.random() * (H-160); }
+        else { x = W-50; y = 80 + Math.random() * (H-160); }
+        enemies.push({
+            x: x, y: y, radius: 20,
+            health: 80,
+            speed: 1.0 + Math.random() * 1.1,
+            attackCooldown: 0
+        });
+    }
+    
+    function startRound(){
+        roundActive = true;
+        enemies = [];
+        bullets = [];
+        player.health = 100;
+        player.invincibleFrames = 0;
+        fireCooldown = 0;
+        let enemyCount = 3 + Math.floor(player.kills / 12);
+        if(enemyCount > 12) enemyCount = 12;
+        for(let i=0; i<enemyCount; i++) spawnEnemy();
+        updateUI();
+    }
+    
+    function shoot(targetX, targetY){
+        if(!roundActive) return;
+        if(fireCooldown > 0) return;
+        let dx = targetX - player.x;
+        let dy = targetY - player.y;
+        let len = Math.hypot(dx, dy);
+        if(len < 0.01) return;
+        let dirX = dx/len;
+        let dirY = dy/len;
+        let angle = Math.atan2(dirY, dirX);
+        let spreadAngle = (Math.random() - 0.5) * currentWeapon.spread * Math.PI / 30;
+        let finalAngle = angle + spreadAngle;
+        let finalDirX = Math.cos(finalAngle);
+        let finalDirY = Math.sin(finalAngle);
+        bullets.push({
+            x: player.x, y: player.y,
+            vx: finalDirX * currentWeapon.bulletSpeed,
+            vy: finalDirY * currentWeapon.bulletSpeed,
+            damage: currentWeapon.damage,
+            range: currentWeapon.range,
+            traveled: 0
+        });
+        fireCooldown = currentWeapon.fireDelay;
+    }
+    
+    function buyWeapon(weapId){
+        let w = weapons[weapId];
+        if(w && player.money >= w.price && player.weapon !== weapId){
+            player.money -= w.price;
+            player.weapon = weapId;
+            currentWeapon = weapons[player.weapon];
+            updateUI();
+            return true;
+        }
+        return false;
+    }
+    
+    function updateGame(){
+        if(!roundActive){
+            if(roundEndTimer > 0){
+                roundEndTimer--;
+                if(roundEndTimer <= 0) startRound();
+            }
+            return;
+        }
+        
+        if(player.invincibleFrames > 0) player.invincibleFrames--;
+        if(fireCooldown > 0) fireCooldown--;
+        
+        // движение
+        let newX = player.x + moveDir.x * 5;
+        let newY = player.y + moveDir.y * 5;
+        player.x = Math.min(W - player.radius - 5, Math.max(player.radius + 5, newX));
+        player.y = Math.min(H - player.radius - 20, Math.max(player.radius + 60, newY));
+        
+        // пули
+        for(let i=0; i<bullets.length; i++){
+            let b = bullets[i];
+            b.x += b.vx;
+            b.y += b.vy;
+            b.traveled += Math.hypot(b.vx, b.vy);
+            if(b.x < -100 || b.x > W+100 || b.y < -100 || b.y > H+100 || b.traveled > b.range){
+                bullets.splice(i,1);
+                i--;
+                continue;
+            }
+            for(let j=0; j<enemies.length; j++){
+                let e = enemies[j];
+                if(Math.hypot(b.x - e.x, b.y - e.y) < e.radius + 6){
+                    e.health -= b.damage;
+                    bullets.splice(i,1);
+                    if(e.health <= 0){
+                        enemies.splice(j,1);
+                        player.money += 300;
+                        player.kills++;
+                        updateUI();
+                        j--;
+                    }
+                    i--;
+                    break;
+                }
+            }
+        }
+        
+        // враги
+        for(let i=0; i<enemies.length; i++){
+            let e = enemies[i];
+            let dx = player.x - e.x;
+            let dy = player.y - e.y;
+            let dist = Math.hypot(dx, dy);
+            if(dist > 0.1){
+                let move = Math.min(2.2, e.speed);
+                e.x += (dx/dist) * move;
+                e.y += (dy/dist) * move;
+            }
+            e.x = Math.min(W - e.radius - 5, Math.max(e.radius+5, e.x));
+            e.y = Math.min(H - e.radius - 20, Math.max(e.radius+50, e.y));
+            
+            if(e.attackCooldown <= 0 && dist < 60 && player.invincibleFrames === 0){
+                player.health -= 13;
+                player.invincibleFrames = 20;
+                e.attackCooldown = 35;
+                updateUI();
+                if(player.health <= 0){
+                    roundActive = false;
+                    roundEndTimer = 70;
+                    roundMessageText = "💀 ВЫ УМЕРЛИ 💀";
+                    roundMessageTimer = 80;
+                    updateUI();
+                    return;
+                }
+            }
+            if(e.attackCooldown > 0) e.attackCooldown--;
+        }
+        
+        if(enemies.length === 0 && roundActive){
+            roundActive = false;
+            player.money += 2400;
+            updateUI();
+            roundMessageText = "✅ ПОБЕДА! +2400$ ✅";
+            roundMessageTimer = 80;
+            roundEndTimer = 65;
+        }
+    }
+    
+    function draw(){
+        ctx.clearRect(0,0,W,H);
+        ctx.fillStyle = '#1e2a2a';
+        ctx.fillRect(0,0,W,H);
+        
+        // игрок
+        ctx.fillStyle = '#3a8c6e';
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.radius-2, 0, Math.PI*2);
+        ctx.fill();
+        ctx.fillStyle = '#ffaa66';
+        ctx.beginPath();
+        ctx.arc(player.x-4, player.y-4, 5, 0, Math.PI*2);
+        ctx.fill();
+        
+        // враги
+        enemies.forEach(e => {
+            ctx.fillStyle = '#cc5555';
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius-3, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.font = "bold 12px monospace";
+            ctx.fillText("⚠", e.x-8, e.y-8);
+        });
+        
+        // пули
+        bullets.forEach(b => {
+            ctx.fillStyle = '#ffcc44';
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, 4, 0, Math.PI*2);
+            ctx.fill();
+        });
+        
+        // прицел
+        ctx.beginPath();
+        ctx.arc(aimX, aimY, 12, 0, Math.PI*2);
+        ctx.strokeStyle = 'red';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(aimX-18, aimY);
+        ctx.lineTo(aimX-8, aimY);
+        ctx.moveTo(aimX+8, aimY);
+        ctx.lineTo(aimX+18, aimY);
+        ctx.moveTo(aimX, aimY-18);
+        ctx.lineTo(aimX, aimY-8);
+        ctx.moveTo(aimX, aimY+8);
+        ctx.lineTo(aimX, aimY+18);
+        ctx.stroke();
+        
+        // сообщение
+        if(roundMessageTimer > 0){
+            let msgDiv = document.getElementById('roundMessage');
+            msgDiv.innerText = roundMessageText;
+            msgDiv.classList.remove('hidden');
+            roundMessageTimer--;
+            if(roundMessageTimer <= 0) msgDiv.classList.add('hidden');
+        } else {
+            document.getElementById('roundMessage').classList.add('hidden');
+        }
+    }
+    
+    // === ДЖОЙСТИК ===
+    const joystickZone = document.getElementById('joystickZone');
+    const joystickBaseEl = document.getElementById('joystickBase');
+    let joystickActive = false;
+    let joystickCenter = { x: 0, y: 0 };
+    
+    function onJoystickStart(e){
+        e.preventDefault();
+        const rect = joystickZone.getBoundingClientRect();
+        joystickCenter = { x: rect.left + rect.width/2, y: rect.top + rect.height/2 };
+        joystickActive = true;
+    }
+    
+    function onJoystickMove(e){
+        if(!joystickActive) return;
+        e.preventDefault();
+        const touch = e.touches[0];
+        let dx = touch.clientX - joystickCenter.x;
+        let dy = touch.clientY - joystickCenter.y;
+        let dist = Math.min(40, Math.hypot(dx, dy));
+        let angle = Math.atan2(dy, dx);
+        let stickX = Math.cos(angle) * dist;
+        let stickY = Math.sin(angle) * dist;
+        joystickBaseEl.style.transform = `translate(calc(-50% + ${stickX}px), calc(-50% + ${stickY}px))`;
+        moveDir.x = stickX / 40;
+        moveDir.y = stickY / 40;
+    }
+    
+    function onJoystickEnd(e){
+        joystickActive = false;
+        moveDir = { x: 0, y: 0 };
+        joystickBaseEl.style.transform = 'translate(-50%, -50%)';
+    }
+    
+    joystickZone.addEventListener('touchstart', onJoystickStart, { passive: false });
+    joystickZone.addEventListener('touchmove', onJoystickMove, { passive: false });
+    joystickZone.addEventListener('touchend', onJoystickEnd);
+    joystickZone.addEventListener('touchcancel', onJoystickEnd);
+    
+    // === ПРИЦЕЛ И СТРЕЛЬБА ===
+    canvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        const touch = e.touches[0];
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        let canvasX = (touch.clientX - rect.left) * scaleX;
+        let canvasY = (touch.clientY - rect.top) * scaleY;
+        aimX = Math.min(W, Math.max(0, canvasX));
+        aimY = Math.min(H, Math.max(0, canvasY));
+    });
+    
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const touch = e.touches[0];
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        let canvasX = (touch.clientX - rect.left) * scaleX;
+        let canvasY = (touch.clientY - rect.top) * scaleY;
+        aimX = Math.min(W, Math.max(0, canvasX));
+        aimY = Math.min(H, Math.max(0, canvasY));
+        shoot(aimX, aimY);
+    });
+    
+    const shootBtn = document.getElementById('shootBtn');
+    shootBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        shoot(aimX, aimY);
+    });
+    
+    // === МАГАЗИН ===
+    document.getElementById('openShopBtn').addEventListener('click', () => {
+        document.getElementById('shopPanel').classList.toggle('hidden');
+    });
+    document.getElementById('closeShopBtn').addEventListener('click', () => {
+        document.getElementById('shopPanel').classList.add('hidden');
+    });
+    document.querySelectorAll('.shop-btn[data-weapon]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            buyWeapon(btn.getAttribute('data-weapon'));
+            document.getElementById('shopPanel').classList.add('hidden');
+        });
+    });
+    document.getElementById('restartBtn').addEventListener('click', () => {
+        player.health = 100;
+        player.money = 800;
+        player.kills = 0;
+        player.weapon = 'ak47';
+        currentWeapon = weapons.ak47;
+        updateUI();
+        startRound();
+    });
+    
+    startRound();
+    function gameLoop(){
+        updateGame();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+    gameLoop();
+    
+    setInterval(() => {
+        if(roundActive && enemies.length < 2 && player.kills > 3 && Math.random() < 0.03){
+            spawnEnemy();
+        }
+    }, 3000);
+})();
+</script>
+</body>
+</html>
